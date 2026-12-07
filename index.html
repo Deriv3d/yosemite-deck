@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yosemite Valley: Landscape Evolution</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="fonts/fonts.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
+<style>
+  /* registered so the HUD can cross-fade between its dark-glass and paper themes */
+  @property --ink { syntax: '<color>'; inherits: true; initial-value: #f1ece3; }
+  @property --dim { syntax: '<color>'; inherits: true; initial-value: rgba(241, 236, 227, .64); }
+  @property --faint { syntax: '<color>'; inherits: true; initial-value: rgba(241, 236, 227, .32); }
+  @property --glass { syntax: '<color>'; inherits: true; initial-value: rgba(9, 11, 15, .40); }
+  @property --edge { syntax: '<color>'; inherits: true; initial-value: rgba(255, 255, 255, .10); }
+  @property --shade { syntax: '<number>'; inherits: true; initial-value: 1; }
+  :root {
+    --ink: #f1ece3; --dim: rgba(241, 236, 227, .64); --faint: rgba(241, 236, 227, .32);
+    --c: #5fdcb9; --d: #ff9d5e; --ig: #ff7b5c; --sed: #ebc56b; --met: #b993ff;
+    --glass: rgba(9, 11, 15, .40); --edge: rgba(255, 255, 255, .10);
+    --out: cubic-bezier(.16, .84, .24, 1);
+  }
+  html, body { margin: 0; height: 100%; background: #e6e6e6; overflow: hidden; transition: background-color .8s; }
+  body.cine { background: #050505; }
+  #viewport { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #stage { width: 1920px; height: 1080px; flex: none; position: relative; overflow: hidden; background: #000; transform-origin: center center; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+  body.record { cursor: none; }
+  body.record #stage { box-shadow: none; }
+  #gl { position: absolute; inset: 0; width: 1920px; height: 1080px; display: block; z-index: 0; }
+  #rc { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+
+  /* ---------------- the dull "PowerPoint" (slides 1-2), identical to draft.html ---------------- */
+  .office { position: absolute; inset: 0; z-index: 30; font-family: Arial, Helvetica, sans-serif; color: #000; }
+  .office.gone { display: none; }
+  .o-slide { position: absolute; inset: 0; padding: 70px 110px 90px; box-sizing: border-box; background: #fff; }
+  .o-slide.o-title { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .o-title h1 { font-size: 84px; font-weight: normal; margin: 0 0 30px; line-height: 1.1; }
+  .o-sub { font-size: 38px; color: #666; }
+  .o-h1 { font-size: 64px; font-weight: normal; margin: 0 0 40px; line-height: 1.1; }
+  .o-h1 .ch { display: inline-block; transform-origin: 0 0; }
+  .o-img { width: 1180px; margin: 0 auto; }
+  .o-img img { width: 100%; display: block; }
+  .o-credit { font-size: 18px; color: #777; margin-top: 6px; }
+  .o-cslo { position: absolute; right: 110px; top: 30px; font-size: 20px; color: #999; }
+  .o-num { position: absolute; right: 50px; bottom: 30px; font-size: 22px; color: #777; }
+  .o-big { position: absolute; display: block; z-index: 2; }
+
+  /* loading line on the title slide (hidden in record mode) */
+  #load { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; z-index: 40; pointer-events: none; --p: 0; }
+  #load::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 100%); background: #c8c8c8; transition: width .3s; }
+  #load.done { opacity: 0; transition: opacity 1s .5s; }
+  #load.waiting::after { content: "Loading 3D…"; position: absolute; right: 50px; bottom: 30px; font: 22px Arial, sans-serif; color: #999; }
+  #load.done.waiting::after { content: none; }
+  body.record #load { display: none; }
+
+  /* ---------------- HUD ---------------- */
+  .hud { position: absolute; inset: 0; z-index: 20; pointer-events: none; color: var(--ink); font-family: "Inter Tight", system-ui, sans-serif; transition: opacity .7s, --ink 2.4s, --dim 2.4s, --faint 2.4s, --glass 2.4s, --edge 2.4s, --shade 2.4s; -webkit-font-smoothing: antialiased; }
+  .hud.off { opacity: 0; }
+  /* end card: the scene fades to white and the HUD turns to dark ink on paper */
+  .hud.paper { --ink: #1f2124; --dim: rgba(31, 33, 36, .62); --faint: rgba(31, 33, 36, .34); --glass: rgba(255, 255, 255, 0); --edge: rgba(0, 0, 0, 0); --shade: 0; }
+  .h-left { position: absolute; left: 84px; top: 72px; width: 640px; display: flex; flex-direction: column; gap: 30px; }
+  .h-title { opacity: 0; transform: translateY(16px); filter: blur(6px); transition: opacity .5s, transform .5s, filter .5s; }
+  .h-title.in { opacity: 1; transform: none; filter: none; transition: opacity 1.1s .25s var(--out), transform 1.4s .25s var(--out), filter 1.1s .25s var(--out); }
+  .h-kicker { font-family: "JetBrains Mono", monospace; font-size: 15px; font-weight: 500; letter-spacing: .3em; color: var(--dim); display: flex; align-items: center; gap: 14px; }
+  .h-kicker::before { content: ""; width: 44px; height: 1px; background: currentColor; }
+  .h-title-main { font-family: "Fraunces", Georgia, serif; font-weight: 480; font-size: 66px; line-height: 1.02; letter-spacing: -.012em; margin-top: 16px; text-shadow: 0 2px 28px rgba(0, 0, 0, calc(.45 * var(--shade))), 0 1px 2px rgba(0, 0, 0, calc(.35 * var(--shade))); width: 1100px; }
+  .h-title-era { font-size: 21px; color: var(--dim); margin-top: 12px; letter-spacing: .01em; text-shadow: 0 1px 10px rgba(0, 0, 0, calc(.5 * var(--shade))); }
+  .h-panel { width: fit-content; min-width: 220px; max-width: 430px; box-sizing: border-box; padding: 16px 22px 8px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25); border: 1px solid var(--edge); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, calc(.25 * var(--shade))); opacity: 0; transform: translateX(-16px); transition: opacity .6s, transform .8s var(--out); }
+  .h-panel.in { opacity: 1; transform: none; transition-delay: .9s; }
+  .h-panel.hidden { display: none; }
+  .h-panel ul { list-style: none; margin: 0; padding: 0; }
+  .h-panel li { position: relative; font-size: 19px; line-height: 1.3; margin: 0 0 8px; padding-left: 18px; opacity: 0; animation: liIn .8s var(--out) forwards; }
+  .h-panel li::before { content: ""; position: absolute; left: 0; top: .56em; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+  .h-panel li.sub { font-size: 16px; line-height: 1.36; color: var(--dim); margin: -3px 0 10px; padding-left: 18px; }
+  .h-panel li.sub::before { width: 9px; height: 1px; border-radius: 0; top: .72em; background: var(--faint); }
+  .h-panel li.shown { opacity: 1; animation: none; }
+  .h-panel.dense { width: 1500px; max-width: none; padding: 24px 28px 14px; }
+  .h-panel.dense ul { column-count: 2; column-gap: 44px; }
+  .h-panel.dense li { font-size: 20px; line-height: 1.36; margin: 0 0 12px; break-inside: avoid; }
+  @keyframes liIn { from { opacity: 0; transform: translateX(-10px); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+
+  .h-chips { position: absolute; left: 84px; bottom: 118px; display: flex; flex-wrap: wrap; gap: 10px; max-width: 1300px; }
+  .h-chip { display: flex; align-items: center; gap: 11px; padding: 8px 18px 8px 8px; border-radius: 999px; background: rgba(9, 11, 15, .48); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid var(--edge); font-size: 18px; opacity: 0; animation: chipIn .7s var(--out) forwards; }
+  .h-chip b { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 18px/1 "JetBrains Mono", monospace; color: #071311; }
+  .h-chip.c b { background: var(--c); box-shadow: 0 0 16px rgba(95, 220, 185, .45); }
+  .h-chip.d b { background: var(--d); box-shadow: 0 0 16px rgba(255, 157, 94, .45); color: #1c0d03; }
+  .h-chip .k { font: 500 11.5px "JetBrains Mono", monospace; letter-spacing: .22em; }
+  .h-chip.c .k { color: var(--c); } .h-chip.d .k { color: var(--d); }
+  @keyframes chipIn { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
+
+  .h-clock { position: absolute; right: 84px; top: 66px; text-align: right; opacity: 0; transform: translateY(-10px); transition: opacity .9s, transform 1s var(--out); }
+  .h-clock.in { opacity: 1; transform: none; }
+  .h-clock-num { font-family: "Fraunces", Georgia, serif; font-weight: 300; font-size: 104px; line-height: .95; letter-spacing: -.02em; font-variant-numeric: tabular-nums lining-nums; text-shadow: 0 2px 34px rgba(0, 0, 0, .45); }
+  .h-clock-unit { font: 500 14px "JetBrains Mono", monospace; letter-spacing: .34em; color: var(--dim); margin-top: 10px; min-height: 18px; }
+
+  .h-timeline { position: absolute; left: 84px; right: 84px; bottom: 54px; opacity: 0; transition: opacity 1s; }
+  .h-timeline.in { opacity: 1; }
+  .h-tl-bar { position: relative; height: 2px; background: rgba(255, 255, 255, .16); }
+  .h-tl-fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .85)); }
+  .h-tl-head { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 5px rgba(255, 255, 255, .12), 0 0 22px rgba(255, 255, 255, .8); }
+  .h-tl-mark { position: absolute; top: -5px; width: 1px; height: 12px; background: rgba(255, 255, 255, .42); }
+  .h-tl-mark span { position: absolute; top: 18px; left: 0; transform: translateX(-50%); font: 12px "JetBrains Mono", monospace; color: var(--dim); white-space: nowrap; }
+  .h-tl-cap { position: absolute; left: 0; top: -28px; font: 500 11px "JetBrains Mono", monospace; letter-spacing: .32em; color: var(--faint); }
+  .h-cslo { position: absolute; right: 84px; bottom: 118px; font: 500 12px "JetBrains Mono", monospace; letter-spacing: .26em; color: var(--faint); }
+
+  .h-labels { position: absolute; inset: 0; }
+  .h-pin { position: absolute; left: 0; top: 0; --k: var(--ink); --delay: 0s; opacity: 0; animation: fadeIn .5s var(--delay) forwards; will-change: transform; }
+  .h-pin.ig { --k: var(--ig); } .h-pin.sed { --k: var(--sed); } .h-pin.met { --k: var(--met); } .h-pin.c { --k: var(--c); } .h-pin.d { --k: var(--d); }
+  .h-pin .dot { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--k); box-shadow: 0 0 0 3px rgba(0, 0, 0, .28), 0 0 18px var(--k); }
+  .h-pin .dot::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1.5px solid var(--k); opacity: 0; animation: ping 2.6s calc(var(--delay) + .4s) ease-out infinite; }
+  .h-pin .stem { position: absolute; left: -.5px; bottom: 9px; width: 1px; height: 74px; background: linear-gradient(to top, var(--k), rgba(255, 255, 255, .15)); transform: scaleY(0); transform-origin: bottom; animation: stemIn .7s calc(var(--delay) + .1s) var(--out) forwards; transition: height .6s var(--out); }
+  .h-pin .card { position: absolute; left: 0; top: 0; translate: -16px calc(-100% - 86px); white-space: nowrap; padding: 12px 18px 13px; background: rgba(9, 11, 15, .56); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--edge); border-left: 3px solid var(--k); border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, .3); opacity: 0; animation: cardIn .8s calc(var(--delay) + .35s) var(--out) forwards; transition: translate .6s var(--out), border-color .6s, border-width .6s; }
+  .h-pin.flip .card { border-left: 1px solid var(--edge); border-right: 3px solid var(--k); }
+  .h-pin .t { font-family: "Fraunces", Georgia, serif; font-weight: 520; font-size: 26px; letter-spacing: -.005em; }
+  .h-pin .s { font-size: 16.5px; color: var(--dim); margin-top: 4px; }
+  /* placement (js/hud.js): the card's offset (translate), its side (.flip, right-aligned lines), the stem's
+     length and direction (.below) all move by transition; .nofit fades the whole label out; .snap applies a
+     change with transitions off, for a label nobody can see yet */
+  .h-pin .h-fit { position: absolute; left: 0; top: 0; transition: opacity .35s; }
+  .h-pin.nofit .h-fit { opacity: 0; }
+  .h-pin .arm { position: absolute; left: 0; top: 0; transition: scale .6s var(--out); }
+  .h-pin.below .arm { scale: 1 -1; }
+  .h-pin .t, .h-pin .s { width: max-content; transition: translate .6s var(--out); }
+  .h-pin.snap .h-fit, .h-pin.snap .arm, .h-pin.snap .stem, .h-pin.snap .card, .h-pin.snap .t, .h-pin.snap .s { transition: none; }
+  @keyframes fadeIn { to { opacity: 1; } }
+  @keyframes stemIn { to { transform: scaleY(1); } }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes ping { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(2.3); opacity: 0; } }
+
+  /* ---------------- presenter bits (never in the recording) ---------------- */
+  #notes { position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; background: #fffbe6; border-top: 2px solid #c9b458; padding: 14px 24px; font: 17px/1.5 Arial, sans-serif; display: none; white-space: pre-wrap; box-sizing: border-box; z-index: 100; }
+  body.show-notes #notes { display: block; }
+  #help { position: fixed; left: 10px; top: 8px; font: 12px Arial, sans-serif; color: #888; z-index: 100; display: none; }
+  body.show-help #help { display: block; }   /* hidden until C (or ?) is pressed */
+  body.cine #help { color: #555; }
+  body.record #notes, body.record #help { display: none !important; }
+  #help [data-vol] { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+  /* the volume panel (js/volume.js) */
+  #vol { position: fixed; right: 12px; top: 8px; z-index: 110; width: 316px; box-sizing: border-box; padding: 10px 14px 10px; background: rgba(14, 16, 20, .9); color: #f1ece3; border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); font: 13px/1.3 "Inter Tight", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
+  #vol[hidden] { display: none; }
+  body.record #vol { display: none !important; }
+  #vol .v-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  #vol .v-title { flex: 1; font-weight: 600; font-size: 14px; letter-spacing: .02em; }
+  #vol button { font: inherit; font-size: 12px; color: inherit; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  #vol button:hover { background: rgba(255, 255, 255, .16); }
+  #vol .v-row { display: grid; grid-template-columns: 118px 1fr 40px; align-items: center; gap: 8px; padding: 2px 0; cursor: default; }
+  #vol .v-row.master { padding-bottom: 7px; margin-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, .1); font-weight: 600; }
+  #vol .v-val { text-align: right; font-variant-numeric: tabular-nums; color: rgba(241, 236, 227, .7); }
+  #vol input[type=range] { width: 100%; margin: 0; accent-color: #5fdcb9; cursor: pointer; }
+  #vol .v-note { margin-top: 6px; font-size: 11px; color: rgba(241, 236, 227, .55); }
+  #err { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); background: #fff; color: #900; padding: 18px 24px; font: 16px/1.4 Arial, sans-serif; border: 1px solid #c99; white-space: pre-wrap; display: none; z-index: 200; }
+  /* low tier (school PCs): a blur behind the glass re-runs on every frame of the live canvas; use a denser tint instead */
+  body.q-low .h-panel, body.q-low .h-chip, body.q-low .h-pin .card { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body.q-low .hud:not(.paper) { --glass: rgba(9, 11, 15, .72); }   /* the white end card keeps its clear panel */
+  body.q-low .h-chip, body.q-low .h-pin .card { background: rgba(9, 11, 15, .74); }
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage"><canvas id="gl"></canvas><div id="rc"></div><div id="load"></div></div></div>
+<div id="notes"></div>
+<div id="help">C controls · → / click: next · ← back · N notes · R record · B bullets · H HUD · F fullscreen · <span data-vol>V volume</span></div>
+<div id="err"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

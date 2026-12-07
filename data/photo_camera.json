@@ -1,0 +1,22 @@
+{
+ "eye": [
+  -1285.0,
+  -35.0,
+  1327.24
+ ],
+ "headingDeg": 78.90621678505669,
+ "pitchDeg": 3.784778272475465,
+ "rollDeg": 0.44448412645850593,
+ "fx": 2413.9129550254775,
+ "fy": 2424.159781597121,
+ "cx": 1000.0,
+ "cy": 667.5,
+ "focalPx": 2413.9129550254775,
+ "imageW": 2000,
+ "imageH": 1335,
+ "hfovDeg": 45.00504519202087,
+ "vfovDeg": 30.790120481037558,
+ "rmsPx": 5.895855042734386,
+ "medianPx": 2.554694989620259,
+ "note": "local frame x east, y north, z up (m). heading clockwise from north. pinhole: u = cx + fx*x/z, v = cy - fy*y/z (image px, y down) Eye raised 3.5 m above the solve for ground clearance (horizon shift < 3 px)."
+}
